@@ -13,4 +13,4 @@ PSP_EBOOT_TITLE = Trigonometry Pass
 PSPSDK=$(shell psp-config --pspsdk-path)
 include $(PSPSDK)/lib/build.mak
 
-LIBS = -lpspgu -lpspgum -lpspaudio -lm
+LIBS = -lpspgu -lpspgum -lpspdisplay -lpspge -lpspctrl -lpspaudio -lm
