@@ -13,11 +13,10 @@ jobs:
       image: pspdev/pspdev:latest
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ github.ref }}
-          fetch-depth: 0
+      - name: Clone repository (SHA-256 safe)
+        run: |
+          rm -rf ./* ./.??*
+          git clone --branch main --depth 1 "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" .
 
       - name: Compile EBOOT.PBP
         run: make
