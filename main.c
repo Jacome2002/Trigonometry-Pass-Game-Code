@@ -67,10 +67,15 @@ int setup_callbacks(void) {
 // Hilo de audio: genera una base electrónica rítmica libre de copyright + SFX de salto
 int audio_thread(SceSize args, void *argp) {
     const int samples = 1024;
-    short buf[samples * 2]; // Estéreo (L, R)
+    short buf[samples * 2];
+    const float sr = 44100.0f;
+    const unsigned int beat_samples = (unsigned int)(sr * 0.46f);
     unsigned int sample_idx = 0;
 
-    // Progresión estilo synth/NCS (Am - F - C - G) en Hz
+    float bass_phase = 0.0f;
+    float arp_phase = 0.0f;
+    float sfx_phase = 0.0f;
+
     const float bass_notes[4] = { 110.0f, 87.31f, 130.81f, 98.0f };
     const float arp_notes[16] = {
         440.0f, 523.25f, 659.25f, 523.25f,
@@ -79,50 +84,51 @@ int audio_thread(SceSize args, void *argp) {
         392.0f, 493.88f, 587.33f, 493.88f
     };
 
-    const float sr = 44100.0f;
-    const float beat_len = sr * 0.46f; // ~130 BPM
-
     while (audio_running) {
+        // Si no hay música ni efecto de salto, duerme el hilo y libera CPU
+        if ((!music_enabled || game_paused_audio) && jump_sfx_timer <= 0) {
+            sceKernelDelayThread(15000);
+            continue;
+        }
+
         for (int i = 0; i < samples; i++) {
             float mix = 0.0f;
 
-            // Efecto de sonido de salto (siempre suena si la música está activa o no)
+            // Efecto de salto ligero (onda cuadrada con subida de tono)
             if (jump_sfx_timer > 0) {
-                float t_sfx = (float)(3200 - jump_sfx_timer) / 3200.0f;
-                float freq = 320.0f + t_sfx * 480.0f;
-                mix += sinf(2.0f * PI * freq * (sample_idx / sr)) * (1.0f - t_sfx) * 0.35f;
+                float t = (float)(3200 - jump_sfx_timer) / 3200.0f;
+                float freq = 320.0f + t * 480.0f;
+                sfx_phase += freq / sr;
+                if (sfx_phase >= 1.0f) sfx_phase -= 1.0f;
+                mix += ((sfx_phase < 0.5f) ? 1.0f : -1.0f) * (1.0f - t) * 0.25f;
                 jump_sfx_timer--;
             }
 
             if (music_enabled && !game_paused_audio) {
-                float pos = (float)sample_idx;
-                int beat = ((int)(pos / beat_len)) % 16;
-                float beat_frac = fmodf(pos, beat_len) / beat_len;
+                int beat = (sample_idx / beat_samples) % 16;
+                float beat_frac = (float)(sample_idx % beat_samples) / (float)beat_samples;
 
-                // Bombo (kick) en cada tiempo
-                float kick_env = (beat_frac < 0.25f) ? (1.0f - beat_frac * 4.0f) : 0.0f;
-                float kick_freq = 55.0f + (1.0f - beat_frac) * 90.0f;
-                float kick = sinf(2.0f * PI * kick_freq * (pos / sr)) * kick_env * 0.35f;
-
-                // Bajo (saw aproximada con senos)
+                // Bajo (diente de sierra rápido sin sinf/fmodf)
                 int bar = (beat / 4) % 4;
-                float bfreq = bass_notes[bar];
-                float bass_phase = fmodf(pos * bfreq / sr, 1.0f);
+                bass_phase += bass_notes[bar] / sr;
+                if (bass_phase >= 1.0f) bass_phase -= 1.0f;
                 float bass = (bass_phase * 2.0f - 1.0f) * 0.14f;
 
-                // Arpegio agudo (onda cuadrada suave)
-                float afreq = arp_notes[beat];
-                float arp_env = (beat_frac < 0.8f) ? (1.0f - beat_frac) : 0.0f;
-                float arp = (sinf(2.0f * PI * afreq * (pos / sr)) > 0.0f ? 1.0f : -1.0f) * arp_env * 0.09f;
+                // Arpegio (onda cuadrada rápida)
+                arp_phase += arp_notes[beat] / sr;
+                if (arp_phase >= 1.0f) arp_phase -= 1.0f;
+                float arp_env = (beat_frac < 0.7f) ? (1.0f - beat_frac) : 0.0f;
+                float arp = ((arp_phase < 0.5f) ? 1.0f : -1.0f) * arp_env * 0.08f;
 
-                mix += kick + bass + arp;
+                // Bombo simple por decaimiento
+                float kick = (beat_frac < 0.15f) ? ((bass_phase < 0.5f ? 0.22f : -0.22f) * (1.0f - beat_frac * 6.0f)) : 0.0f;
+
+                mix += bass + arp + kick;
             }
 
-            // Limitador suave
-            if (mix > 0.9f) mix = 0.9f;
-            if (mix < -0.9f) mix = -0.9f;
-
-            short s = (short)(mix * 20000.0f);
+            if (mix > 0.85f) mix = 0.85f;
+            if (mix < -0.85f) mix = -0.85f;
+            short s = (short)(mix * 18000.0f);
             buf[i * 2] = s;
             buf[i * 2 + 1] = s;
             sample_idx++;
