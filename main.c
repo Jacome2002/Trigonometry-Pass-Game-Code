@@ -241,6 +241,7 @@ void draw_char(char ch, float x, float y, float s, unsigned int col) {
         case 'U': seg = 0x3E; break;
         case 'V': draw_line(x,y,x+w*0.5f,y+h,col); draw_line(x+w*0.5f,y+h,x+w,y,col); return;
         case 'Y': draw_line(x,y,x+w*0.5f,y+hm,col); draw_line(x+w,y,x+w*0.5f,y+hm,col); draw_line(x+w*0.5f,y+hm,x+w*0.5f,y+h,col); return;
+        case 'X': draw_line(x,y,x+w,y+h,col); draw_line(x+w,y,x,y+h,col); return;
         default: return;
     }
     if (seg & 0x01) draw_line(x, y, x + w, y, col);
@@ -450,7 +451,7 @@ int main(void) {
             }
 
             // Salto con X (manteniendo pulsado o al tocar)
-            if ((pad.Buttons & PSP_CTRL_CROSS) && on_ground) {
+            if ((pad.Buttons & (PSP_CTRL_CROSS | PSP_CTRL_UP | PSP_CTRL_RTRIGGER)) && on_ground) {
                 vel_y = -9.2f;
                 on_ground = 0;
                 jump_sfx_timer = 3200;
